@@ -24,7 +24,24 @@ SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
 if not SECRET_KEY or SECRET_KEY.startswith("change-me"):
     raise ImproperlyConfigured("SECRET_KEY is not set. Put a long random value in your .env file.")
 
-ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
+
+
+def env_list(name, default=""):
+    """Read a comma-separated environment variable as a list (blank items are dropped)."""
+    return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+
+
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+
+# Render sets RENDER_EXTERNAL_HOSTNAME (for example dila-dila.onrender.com) for every web service,
+# so the deployed domain is allowed automatically and no host name is written in the code.
+RENDER_HOST = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+if RENDER_HOST:
+    if RENDER_HOST not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(RENDER_HOST)
+    if f"https://{RENDER_HOST}" not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_HOST}")
 
 # Security headers and cookies
 X_FRAME_OPTIONS = "DENY"
@@ -32,10 +49,18 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
-# Set SECURE_COOKIES=True in .env when the site is served over HTTPS
-SECURE_COOKIES = os.environ.get("SECURE_COOKIES", "False") == "True"
+# USE_HTTPS=True on the hosting platform: the site is served over HTTPS behind the platform's proxy.
+# It redirects HTTP to HTTPS, trusts the proxy's X-Forwarded-Proto header, sets secure cookies and HSTS.
+USE_HTTPS = os.environ.get("USE_HTTPS", "False") == "True"
+# SECURE_COOKIES=True alone only marks the cookies secure (older setting, still supported).
+SECURE_COOKIES = USE_HTTPS or os.environ.get("SECURE_COOKIES", "False") == "True"
 SESSION_COOKIE_SECURE = SECURE_COOKIES
 CSRF_COOKIE_SECURE = SECURE_COOKIES
+if USE_HTTPS:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = False
 CSRF_FAILURE_VIEW = "accounts.views.csrf_failure"
 
 
@@ -53,6 +78,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # serves the collected static files in production
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -108,6 +134,8 @@ DATABASES = {
         ),
     )
 }
+# Drop a dead pooled connection instead of failing the next request
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
 
 
 
@@ -134,6 +162,13 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+# "python manage.py collectstatic" copies every static file here; WhiteNoise serves them in production.
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
 
 # Email (password reset). By default the email is printed in the terminal; set EMAIL_BACKEND and the
 # EMAIL_* variables in .env to send real email.

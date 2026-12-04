@@ -1,0 +1,24 @@
+# Render Blueprint (optional). You can also create the service by hand; see README.md.
+services:
+  - type: web
+    name: dila-dila
+    runtime: python
+    plan: free
+    buildCommand: "bash build.sh"
+    startCommand: "gunicorn config.wsgi:application --workers 2 --timeout 60"
+    healthCheckPath: /accounts/login/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DEBUG
+        value: "False"
+      - key: USE_HTTPS
+        value: "True"
+      - key: SEED_DEMO_DATA
+        value: "True"
+      - key: DB_SSL_REQUIRE
+        value: "True"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
