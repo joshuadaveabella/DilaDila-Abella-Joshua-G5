@@ -4,6 +4,27 @@ CSIT327 – Information Management 2 · Abella, Joshua Dave G. · Section G5
 
 Full-stack Django (templates) + PostgreSQL/Supabase.
 
+## Live system
+
+| | |
+|---|---|
+| **Deployment link** | https://YOUR-SERVICE-NAME.onrender.com *(replace with the real Render address)* |
+| **GitHub repository** | https://github.com/joshuadaveabella/DilaDila-Abella-Joshua-G5 |
+| Hosting | Render (web service, free plan, gunicorn + WhiteNoise) |
+| Database | Supabase PostgreSQL (Session pooler) |
+| File storage | Supabase Storage (public bucket) for phrase audio and profile photos |
+
+The free plan puts the site to sleep when unused, so the first page load can take about a minute.
+
+### Test accounts (test passwords only)
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@dila.test` | `DilaDila#Test2026` |
+| Student | `student@dila.test` | `DilaDila#Test2026` |
+
+The demo data (categories, phrases and a few phrasebook entries) is loaded automatically on deploy. Students can also register their own account on `/accounts/register/`.
+
 ## Core feature (Project Development 2): Phrase Library and Personal Phrasebook
 
 **Admins** build the library: they add, edit, deactivate and delete categories and phrases (Cebuano text, English translation, optional other-language translation and audio link).
@@ -73,13 +94,47 @@ LOCAL_TEST_DATABASE_URL=postgresql://postgres:yourpassword@localhost:5432/dila_d
 | `DEBUG` | `False` unless set to `True` (use `True` only on your own computer). |
 | `ALLOWED_HOSTS` | Comma-separated hosts, default `localhost,127.0.0.1`. |
 | `DATABASE_URL` | PostgreSQL / Supabase *Session pooler* string. |
-| `SECURE_COOKIES` | `True` on HTTPS hosting. |
+| `USE_HTTPS` | `True` on the host: HTTPS redirect, secure cookies, HSTS. |
+| `SECURE_COOKIES` | `True` only marks the cookies secure. |
 | `EMAIL_*` | Optional SMTP settings. By default password-reset emails print in the terminal. |
 
 Generate a key: `python -c "from django.core.management.utils import get_random_secret_key as g; print(g())"`
 
+## Deployment (Render + Supabase)
+
+These are the steps used to put the system online. The site is deployed from the `main` branch.
+
+1. **Database (Supabase).** Use the project's PostgreSQL database. In *Project Settings > Database > Connection string* choose **Session pooler** and copy the URI (Render has no IPv6, so the direct connection does not work). Put your database password in it.
+2. **File storage (Supabase).** *Storage > New bucket*: name `dila-media`, tick **Public bucket**. Then *Storage > S3 Connection*: copy the **region**, and create a new access key (copy the Access key ID and Secret). The project reference is the part of the project URL before `.supabase.co`.
+3. **Web service (Render).** *New > Web Service*, connect the GitHub repository and choose branch `main`. Settings:
+   - Runtime: **Python 3**
+   - Build command: `bash build.sh` (installs packages, runs `collectstatic`, applies all migrations, loads the demo data)
+   - Start command: `gunicorn config.wsgi:application --workers 2 --timeout 60`
+   - Instance type: **Free**
+4. **Environment variables** (Render > Environment). Nothing secret is written in the code:
+
+   | Variable | Value |
+   |---|---|
+   | `SECRET_KEY` | a long random string (Render can generate one) |
+   | `DEBUG` | `False` |
+   | `USE_HTTPS` | `True` (HTTPS redirect, secure cookies, HSTS) |
+   | `DATABASE_URL` | the Supabase Session pooler URI |
+   | `DB_SSL_REQUIRE` | `True` |
+   | `PYTHON_VERSION` | `3.12.7` |
+   | `SEED_DEMO_DATA` | `True` (test accounts and sample phrases) |
+   | `SUPABASE_STORAGE_BUCKET` | `dila-media` |
+   | `SUPABASE_PROJECT_REF` | your project reference |
+   | `SUPABASE_S3_ACCESS_KEY` / `SUPABASE_S3_SECRET_KEY` | the S3 access key pair |
+   | `SUPABASE_S3_REGION` | for example `ap-southeast-1` |
+
+   `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` include the Render domain automatically (Render provides `RENDER_EXTERNAL_HOSTNAME`). For another host, set them by hand, for example `ALLOWED_HOSTS=mysite.example.com` and `CSRF_TRUSTED_ORIGINS=https://mysite.example.com`.
+5. **Deploy.** Click *Create Web Service*. Render builds and starts the site; every push to `main` redeploys it. A `render.yaml` blueprint with the same settings is included.
+6. **Check it** in a private/incognito window: open the link, log in with both test accounts, add a phrase with an audio file as admin, save a phrase as student, and open an invalid address such as `/nope/` to see the custom 404 page.
+
+Locally keep using `python manage.py runserver`: gunicorn only runs on Linux (the Render servers). To try the production static files on your computer, run `python manage.py collectstatic --no-input` first.
+
 ## Branching
-`main` (stable) ← `develop` (integration) ← work branches (`feature/...` in PD2; `fix/...`, `hardening/...`, `test/...` in PD3). Work is merged through Pull Requests; merged branches are kept.
+`main` (stable) ← `develop` (integration) ← work branches (`feature/...` in PD2; `fix/...`, `hardening/...`, `test/...` in PD3; `deploy/...` in the final increment). Work is merged through Pull Requests; merged branches are kept.
 
 ## Database design
 Tables follow the SDD (`docs/` holds the PD2 and PD3 reports and `SDD-Addendum-PD3.md`). Small differences from the SDD are listed in the report under Outstanding Issues.
