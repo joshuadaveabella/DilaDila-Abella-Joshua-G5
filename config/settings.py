@@ -170,6 +170,33 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
 
+# Uploaded files (phrase audio, profile photos) are kept in a Supabase Storage bucket when
+# SUPABASE_STORAGE_BUCKET is set. Hosts such as Render erase the local disk on every restart, so this
+# keeps uploads. Without the variable (local development, tests) files go to the local media/ folder.
+SUPABASE_STORAGE_BUCKET = os.environ.get("SUPABASE_STORAGE_BUCKET", "").strip()
+if SUPABASE_STORAGE_BUCKET:
+    _needed = ["SUPABASE_PROJECT_REF", "SUPABASE_S3_ACCESS_KEY", "SUPABASE_S3_SECRET_KEY", "SUPABASE_S3_REGION"]
+    _missing = [name for name in _needed if not os.environ.get(name, "").strip()]
+    if _missing:
+        raise ImproperlyConfigured("SUPABASE_STORAGE_BUCKET is set but these are missing: " + ", ".join(_missing))
+    _ref = os.environ["SUPABASE_PROJECT_REF"].strip()
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": SUPABASE_STORAGE_BUCKET,
+            "endpoint_url": f"https://{_ref}.storage.supabase.co/storage/v1/s3",
+            "access_key": os.environ["SUPABASE_S3_ACCESS_KEY"].strip(),
+            "secret_key": os.environ["SUPABASE_S3_SECRET_KEY"].strip(),
+            "region_name": os.environ["SUPABASE_S3_REGION"].strip(),
+            # The bucket is public, so files are opened by a plain link (no signed URLs)
+            "custom_domain": f"{_ref}.supabase.co/storage/v1/object/public/{SUPABASE_STORAGE_BUCKET}",
+            "querystring_auth": False,
+            "file_overwrite": False,
+            "addressing_style": "path",
+            "signature_version": "s3v4",
+        },
+    }
+
 # Email (password reset). By default the email is printed in the terminal; set EMAIL_BACKEND and the
 # EMAIL_* variables in .env to send real email.
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")

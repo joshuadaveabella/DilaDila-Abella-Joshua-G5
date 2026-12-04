@@ -70,3 +70,43 @@ class ProductionSettingsTests(TestCase):
     def test_gunicorn_wsgi_entry_point_loads(self):
         from config.wsgi import application
         self.assertTrue(callable(application))
+
+
+class MediaStorageSettingsTests(TestCase):
+    ENV = {
+        "SUPABASE_STORAGE_BUCKET": "dila-media",
+        "SUPABASE_PROJECT_REF": "abcdefgh",
+        "SUPABASE_S3_ACCESS_KEY": "key",
+        "SUPABASE_S3_SECRET_KEY": "secret",
+        "SUPABASE_S3_REGION": "ap-southeast-1",
+    }
+
+    def test_local_disk_is_used_when_no_bucket_is_configured(self):
+        backend = read_settings("settings.STORAGES['default']['BACKEND']", SUPABASE_STORAGE_BUCKET="")
+        self.assertEqual(backend, "django.core.files.storage.FileSystemStorage")
+
+    def test_supabase_bucket_settings_select_s3_storage(self):
+        storage = read_settings("settings.STORAGES['default']", **self.ENV)
+        self.assertEqual(storage["BACKEND"], "storages.backends.s3.S3Storage")
+        options = storage["OPTIONS"]
+        self.assertEqual(options["bucket_name"], "dila-media")
+        self.assertEqual(options["endpoint_url"], "https://abcdefgh.storage.supabase.co/storage/v1/s3")
+        self.assertEqual(options["custom_domain"], "abcdefgh.supabase.co/storage/v1/object/public/dila-media")
+        self.assertFalse(options["querystring_auth"])
+
+    def test_missing_storage_credentials_stop_the_app_with_a_clear_message(self):
+        env = {**self.ENV, "SUPABASE_S3_SECRET_KEY": ""}
+        with self.assertRaises(AssertionError) as ctx:
+            read_settings("settings.DEBUG", **env)
+        self.assertIn("SUPABASE_S3_SECRET_KEY", str(ctx.exception))
+
+    def test_uploaded_file_gets_a_public_supabase_url(self):
+        from django.core.files.storage import storages as django_storages
+        from django.test import override_settings as os_
+        options = read_settings("settings.STORAGES['default']", **self.ENV)
+        with os_(STORAGES={**settings.STORAGES, "default": options}):
+            storage = django_storages.create_storage(options)
+            self.assertEqual(
+                storage.url("phrase_audio/abc.mp3"),
+                "https://abcdefgh.supabase.co/storage/v1/object/public/dila-media/phrase_audio/abc.mp3",
+            )
