@@ -8,7 +8,7 @@ Full-stack Django (templates) + PostgreSQL/Supabase.
 
 | | |
 |---|---|
-| **Deployment link** | https://YOUR-SERVICE-NAME.onrender.com *(replace with the real Render address)* |
+| **Deployment link** | https://diladila-abella-joshua-g5.onrender.com |
 | **GitHub repository** | https://github.com/joshuadaveabella/DilaDila-Abella-Joshua-G5 |
 | Hosting | Render (web service, free plan, gunicorn + WhiteNoise) |
 | Database | Supabase PostgreSQL (Session pooler) |
@@ -137,4 +137,4 @@ Locally keep using `python manage.py runserver`: gunicorn only runs on Linux (th
 `main` (stable) ← `develop` (integration) ← work branches (`feature/...` in PD2; `fix/...`, `hardening/...`, `test/...` in PD3; `deploy/...` in the final increment). Work is merged through Pull Requests; merged branches are kept.
 
 ## Database design
-Tables follow the SDD (`docs/` holds the PD2 and PD3 reports and `SDD-Addendum-PD3.md`). Small differences from the SDD are listed in the report under Outstanding Issues.
+Tables follow the SDD (`docs/` holds the PD2 and PD3 reports, `SDD-Addendum-PD3.md` and the Final SRS). Small differences from the SDD are listed in the report under Outstanding Issues.
